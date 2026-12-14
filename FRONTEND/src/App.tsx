@@ -5,15 +5,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import "./App.css";
-
-// Ensure JSX intrinsic elements are available to TypeScript in the Vite setup.
-declare global {
-  namespace JSX {
-    interface IntrinsicElements {
-      [elementName: string]: any;
-    }
-  }
-}
+import StickyNotes, { useNotes, type NotesProps } from "./StickyNotes";
 
 /* ---------- Types and sample data ---------- */
 
@@ -35,12 +27,6 @@ const MOODS: { label: string; icon: LucideIcon; reply: string }[] = [
   { label: "Sad", icon: Frown, reply: "Sorry it's a heavy one. Talking to someone you trust can help." },
   { label: "Tired", icon: Moon, reply: "Be gentle with yourself. A short break is allowed." },
   { label: "Anxious", icon: Annoyed, reply: "Breathe out slowly. You only need to take the next step." },
-];
-
-const NOTES = [
-  { id: 1, title: "Before the exam", body: "Revise graph theory proofs. Sleep by 11.", tone: "bg-sage" },
-  { id: 2, title: "Small win", body: "Asked a doubt in class today without overthinking it.", tone: "bg-cream" },
-  { id: 3, title: "This week", body: "Call home. Evening walk at least three times.", tone: "bg-taupe" },
 ];
 
 const POSTS = [
@@ -238,8 +224,7 @@ function StreakCard({ checkedIn }: { checkedIn: boolean }) {
   );
 }
 
-function NotesPreview() {
-  const [notes, setNotes] = useState(NOTES);
+function NotesPreview({ notes, setNotes }: NotesProps) {
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
 
@@ -317,7 +302,7 @@ function CommunityPreview({ onView }: { onView: () => void }) {
               <div className="flex items-center gap-3 text-xs font-semibold">
                 <span className="rounded-full bg-cream px-2.5 py-1">{p.topic}</span>
                 <button type="button" aria-pressed={isLiked} aria-label="Support" onClick={() => toggle(p.id)} className="ml-auto flex items-center gap-1">
-                  <span className="grid size-10 place-items-center rounded-2xl bg-sage"><Heart size={20} aria-hidden /></span>
+                  <Heart size={14} className={isLiked ? "fill-ink" : ""} aria-hidden /> {p.hearts + (isLiked ? 1 : 0)}
                 </button>
                 <span className="flex items-center gap-1">
                   <MessageCircle size={14} aria-hidden /> {p.replies}
@@ -337,6 +322,8 @@ export default function App() {
   const [page, setPage] = useState<Page>("Home");
   const [mood, setMood] = useState<string | null>(null);
 
+  const [notes, setNotes] = useNotes();
+
   const go = (next: Page) => {
     setPage(next);
     window.scrollTo({ top: 0 });
@@ -346,8 +333,7 @@ export default function App() {
     <div className="min-h-screen lg:flex">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-grey/60 bg-white/35 p-5 lg:flex">
         <div className="mb-10 flex items-center gap-3 px-2">
-         <img src="/logo.png" alt="" className="size-12 shrink-0" />         
-
+          <img src="/logo.png" alt="" className="size-12 shrink-0" />
           <span className="text-xl font-bold tracking-tight">Manam</span>
         </div>
         <nav aria-label="Main" className="space-y-1.5">
@@ -373,11 +359,13 @@ export default function App() {
               </div>
               <StreakCard checkedIn={mood !== null} />
             </div>
-            <NotesPreview />
+            <NotesPreview notes={notes} setNotes={setNotes} />
             <CommunityPreview onView={() => go("Community")} />
           </div>
 
-          {page !== "Home" && (
+          {page === "Sticky Notes" && <StickyNotes notes={notes} setNotes={setNotes} />}
+
+          {page !== "Home" && page !== "Sticky Notes" && (
             <section className="card mt-16 bg-white/55 text-center">
               <h1 className="text-2xl font-bold">{page}</h1>
               <p className="mb-5 mt-2 text-ink/75">This section is coming soon.</p>
