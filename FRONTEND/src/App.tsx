@@ -5,6 +5,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import "./App.css";
+import Streak, { useStreak, nextMilestone, dayKey, type StreakData } from "./Streak";
+import Community from "./Community";
 import StickyNotes, { useNotes, type NotesProps } from "./StickyNotes";
 
 /* ---------- Types and sample data ---------- */
@@ -34,8 +36,6 @@ const POSTS = [
   { id: 2, alias: "Paper Kite", time: "1h ago", topic: "Hostel life", text: "First semester away from home. Weekends feel the longest.", hearts: 41, replies: 17 },
   { id: 3, alias: "Blue Sparrow", time: "3h ago", topic: "Wins", text: "Finally finished the lab record I kept avoiding.", hearts: 56, replies: 6 },
 ];
-
-const BASE_STREAK = 11; // consecutive days completed before today
 
 /* ---------- Reusable components ---------- */
 
@@ -174,10 +174,12 @@ function CompanionCard({ onStart }: { onStart: () => void }) {
   );
 }
 
-function StreakCard({ checkedIn }: { checkedIn: boolean }) {
-  const count = BASE_STREAK + (checkedIn ? 1 : 0);
+function StreakCard({ streak }: { streak: StreakData }) {
+  const { current: count, longest, checkedIn, done: checked } = streak;
+  const goal = nextMilestone(count);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const today = (new Date().getDay() + 6) % 7; // Monday = 0
+  const now = new Date();
+  const today = (now.getDay() + 6) % 7; // Monday = 0
 
   return (
     <section className="card flex flex-col bg-taupe">
@@ -193,7 +195,7 @@ function StreakCard({ checkedIn }: { checkedIn: boolean }) {
       </div>
       <ul className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold">
         {days.map((day, i) => {
-          const done = i < today || (i === today && checkedIn);
+          const done = checked.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - today + i)));
           return (
             <li key={day} className="flex flex-col items-center gap-1.5">
               <span
@@ -213,12 +215,12 @@ function StreakCard({ checkedIn }: { checkedIn: boolean }) {
       <div className="mt-6 rounded-2xl bg-ivory p-4 xl:mt-auto">
         <div className="flex justify-between text-sm font-semibold">
           <span>Next milestone</span>
-          <span>{count} / 14 days</span>
+          <span>{count} / {goal} days</span>
         </div>
-        <div role="progressbar" aria-label="Progress to 14 days" aria-valuenow={count} aria-valuemin={0} aria-valuemax={14} className="mt-3 h-2 rounded-full bg-grey">
-          <div className="h-full rounded-full bg-ink transition-all duration-500" style={{ width: `${(count / 14) * 100}%` }} />
+        <div role="progressbar" aria-label="Progress to next milestone" aria-valuenow={count} aria-valuemin={0} aria-valuemax={goal} className="mt-3 h-2 rounded-full bg-grey">
+          <div className="h-full rounded-full bg-ink transition-all duration-500" style={{ width: `${(count / goal) * 100}%` }} />
         </div>
-        <p className="mt-3 text-xs text-ink/75">Your longest streak so far is 18 days.</p>
+        <p className="mt-3 text-xs text-ink/75">Your longest streak so far is {longest} {longest === 1 ? "day" : "days"}.</p>
       </div>
     </section>
   );
@@ -323,6 +325,7 @@ export default function App() {
   const [mood, setMood] = useState<string | null>(null);
 
   const [notes, setNotes] = useNotes();
+  const streak = useStreak();
 
   const go = (next: Page) => {
     setPage(next);
@@ -354,18 +357,20 @@ export default function App() {
             <Header onProfile={() => go("Profile")} />
             <div className="grid gap-5 pt-2 xl:grid-cols-3">
               <div className="min-w-0 space-y-5 xl:col-span-2">
-                <MoodCheckIn mood={mood} onSelect={setMood} />
+                <MoodCheckIn mood={mood} onSelect={(m) => { setMood(m); streak.checkIn(); }} />
                 <CompanionCard onStart={() => go("AI Companion")} />
               </div>
-              <StreakCard checkedIn={mood !== null} />
+              <StreakCard streak={streak} />
             </div>
             <NotesPreview notes={notes} setNotes={setNotes} />
             <CommunityPreview onView={() => go("Community")} />
           </div>
 
           {page === "Sticky Notes" && <StickyNotes notes={notes} setNotes={setNotes} />}
+          {page === "Community" && <Community />}
+          {page === "Streak" && <Streak streak={streak} />}
 
-          {page !== "Home" && page !== "Sticky Notes" && (
+          {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && (
             <section className="card mt-16 bg-white/55 text-center">
               <h1 className="text-2xl font-bold">{page}</h1>
               <p className="mb-5 mt-2 text-ink/75">This section is coming soon.</p>
