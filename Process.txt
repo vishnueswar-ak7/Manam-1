@@ -1,3 +1,10 @@
 the memes are sparated.
 1)we have to add the json file in the my sql database 
-2)
+2)streak done !! 
+3) Community done !! 
+4) Sticky Notes !! 
+5) 
+
+// in the start  the claude has given the code  in the typescript 
+now in the all the changed into react 18/12/26 
+

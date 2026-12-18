@@ -38,7 +38,6 @@ const POSTS = [
 ];
 
 /* ---------- Reusable components ---------- */
-
 function CardHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
