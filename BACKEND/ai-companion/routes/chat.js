@@ -1,0 +1,70 @@
+import { Router } from "express";
+import { chatRateLimiter } from "../middleware/rateLimit.js";
+import { checkCrisis, CRISIS_REPLY } from "../services/safety.js";
+import { generateReply, MissingApiKeyError } from "../services/claude.js";
+
+const router = Router();
+const VALID_ROLES = new Set(["user", "assistant"]);
+const MAX_MESSAGES = 20;
+const MAX_LENGTH = 1000;
+
+function validateAndSanitizeMessages(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { error: "Please send at least one message." };
+  }
+
+  const sanitized = [];
+  for (const msg of raw) {
+    if (!msg || typeof msg !== "object") {
+      return { error: "Each message must be an object with role and content." };
+    }
+    if (!VALID_ROLES.has(msg.role)) {
+      return { error: 'Each message role must be "user" or "assistant".' };
+    }
+    if (typeof msg.content !== "string") {
+      return { error: "Message content must be text." };
+    }
+    const content = msg.content.trim().slice(0, MAX_LENGTH);
+    if (!content) {
+      return { error: "Messages cannot be empty." };
+    }
+    sanitized.push({ role: msg.role, content });
+  }
+
+  const trimmed = sanitized.slice(-MAX_MESSAGES);
+  if (trimmed[trimmed.length - 1].role !== "user") {
+    return { error: "The conversation must end with a user message." };
+  }
+
+  return { messages: trimmed };
+}
+
+router.post("/", chatRateLimiter, async (req, res) => {
+  const { messages, error } = validateAndSanitizeMessages(req.body?.messages);
+  if (error) {
+    return res.status(400).json({ error });
+  }
+
+  const lastUserMessage = messages[messages.length - 1].content;
+  if (checkCrisis(lastUserMessage)) {
+    return res.json({ reply: CRISIS_REPLY, crisis: true });
+  }
+
+  try {
+    // Anthropic's API requires the conversation to start with a "user" message.
+    const firstUserIndex = messages.findIndex((m) => m.role === "user");
+    const apiMessages = firstUserIndex >= 0 ? messages.slice(firstUserIndex) : messages;
+    const reply = await generateReply(apiMessages);
+    return res.json({ reply, crisis: false });
+  } catch (err) {
+    if (err instanceof MissingApiKeyError) {
+      return res.status(500).json({ error: err.message });
+    }
+    console.error("[Manam AI Companion] AI service error:", err);
+    return res.status(502).json({
+      error: "I'm having a tiny hiccup right now. Please try again in a moment.",
+    });
+  }
+});
+
+export default router;
