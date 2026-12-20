@@ -1,6 +1,7 @@
 import { Bot } from "lucide-react";
+import MemeBubble from "./MemeBubble";
 
-export default function ChatMessage({ message }) {
+export default function ChatMessage({ message, onMoreLikeThis, onToggleMemeHidden, disabled }) {
   const isUser = message.role === "user";
 
   return (
@@ -13,14 +14,25 @@ export default function ChatMessage({ message }) {
           <Bot size={16} />
         </div>
       )}
-      <div
-        className={`max-w-[85%] rounded-3xl px-4 py-3 text-sm leading-relaxed shadow-soft whitespace-pre-line break-words sm:max-w-[75%] ${
-          isUser
-            ? "rounded-br-md bg-ink text-ivory"
-            : "rounded-bl-md bg-sage text-ink"
-        }`}
-      >
-        {message.content}
+      <div className={`flex max-w-[85%] flex-col sm:max-w-[75%] ${isUser ? "items-end" : "items-start"}`}>
+        <div
+          className={`rounded-3xl px-4 py-3 text-sm leading-relaxed shadow-soft whitespace-pre-line break-words ${
+            isUser
+              ? "rounded-br-md bg-ink text-ivory"
+              : "rounded-bl-md bg-sage text-ink"
+          }`}
+        >
+          {message.content}
+        </div>
+        {!isUser && message.meme && (
+          <MemeBubble
+            meme={message.meme}
+            hidden={Boolean(message.memeHidden)}
+            onToggleHidden={() => onToggleMemeHidden?.(message.id)}
+            onMoreLikeThis={onMoreLikeThis}
+            disabled={disabled}
+          />
+        )}
       </div>
     </div>
   );

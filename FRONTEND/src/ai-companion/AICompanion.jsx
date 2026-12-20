@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AlertCircle, Trash2 } from "lucide-react";
+import { AlertCircle, Smile, Trash2 } from "lucide-react";
 import ChatMessage from "./ChatMessage";
 import ChatInput from "./ChatInput";
 import TypingIndicator from "./TypingIndicator";
@@ -8,7 +8,17 @@ import CrisisBanner from "./CrisisBanner";
 import { useChat } from "./useChat";
 
 export default function AICompanion() {
-  const { messages, send, loading, error, clear } = useChat();
+  const {
+    messages,
+    send,
+    loading,
+    error,
+    clear,
+    memesEnabled,
+    toggleMemes,
+    toggleMemeHidden,
+    requestMoreLikeThis,
+  } = useChat();
   const bottomRef = useRef(null);
 
   const hasUserMessage = messages.some((m) => m.role === "user");
@@ -33,15 +43,27 @@ export default function AICompanion() {
             A friendly AI to talk to. Not a doctor or therapist.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleClear}
-          aria-label="Clear chat history"
-          className="btn-soft shrink-0"
-        >
-          <Trash2 size={15} aria-hidden="true" />
-          Clear
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleMemes}
+            aria-pressed={memesEnabled}
+            aria-label={memesEnabled ? "Turn memes off" : "Turn memes on"}
+            className={`btn-soft ${memesEnabled ? "bg-sage" : "bg-cream"}`}
+          >
+            <Smile size={15} aria-hidden="true" />
+            Memes: {memesEnabled ? "On" : "Off"}
+          </button>
+          <button
+            type="button"
+            onClick={handleClear}
+            aria-label="Clear chat history"
+            className="btn-soft"
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            Clear
+          </button>
+        </div>
       </header>
 
       <section
@@ -56,7 +78,13 @@ export default function AICompanion() {
           {hasCrisisMessage && <CrisisBanner />}
 
           {messages.map((msg) => (
-            <ChatMessage key={msg.id} message={msg} />
+            <ChatMessage
+              key={msg.id}
+              message={msg}
+              onMoreLikeThis={requestMoreLikeThis}
+              onToggleMemeHidden={toggleMemeHidden}
+              disabled={loading}
+            />
           ))}
 
           {loading && <TypingIndicator />}
@@ -80,7 +108,7 @@ export default function AICompanion() {
           </div>
         )}
 
-        <div className="mt-4 pt-3 border-t border-grey/50">
+        <div className="mt-4 border-t border-grey/50 pt-3">
           <ChatInput onSend={send} disabled={loading} />
         </div>
       </section>

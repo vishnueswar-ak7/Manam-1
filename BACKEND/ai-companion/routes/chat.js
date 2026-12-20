@@ -2,6 +2,15 @@ import { Router } from "express";
 import { chatRateLimiter } from "../middleware/rateLimit.js";
 import { checkCrisis, CRISIS_REPLY } from "../services/safety.js";
 import { generateReply, MissingApiKeyError } from "../services/gemini.js";
+import { detectContext } from "../services/context.js";
+import { pickMemeDetailed } from "../services/memes.js";
+import {
+  MEME_EVERY_N_REPLIES,
+  MIN_REPLIES_BETWEEN_MEMES,
+  ALWAYS_SEND_WHEN_ASKED,
+} from "../config/memes.js";
+
+const ASKED_FOR_MEME_RE = /\b(meme|memes|joke|funny|laugh|cheer me up)\b/i;
 
 const router = Router();
 const VALID_ROLES = new Set(["user", "assistant"]);
@@ -44,27 +53,21 @@ function classifyAiError(err) {
   const msg = (err?.message || "").toLowerCase();
   const detailStatus = (err?.error?.status || "").toLowerCase();
 
-  if (status === 429 || detailStatus === "resource_exhausted" && msg.includes("rate")) {
-    return {
-      httpStatus: 429,
-      userMessage: "Manam is getting a lot of requests right now. Please try again in a moment.",
-    };
-  }
-
   if (
+    status === 429 ||
     msg.includes("quota") ||
-    msg.includes("billing") ||
+    msg.includes("rate limit") ||
     detailStatus === "resource_exhausted"
   ) {
     return {
-      httpStatus: 502,
-      userMessage:
-        "The AI service quota or billing limit was reached. Please check your Gemini API quota or billing.",
+      httpStatus: 429,
+      userMessage: "Manam needs a short break, try again in a minute.",
     };
   }
 
   if (
-    status === 400 && msg.includes("api key") ||
+    msg.includes("billing") ||
+    (status === 400 && msg.includes("api key")) ||
     status === 401 ||
     status === 403 ||
     msg.includes("api_key_invalid") ||
@@ -73,8 +76,7 @@ function classifyAiError(err) {
   ) {
     return {
       httpStatus: 502,
-      userMessage:
-        "The AI API key is invalid or inactive. Please update GEMINI_API_KEY in .env.",
+      userMessage: "The AI is not set up correctly.",
     };
   }
 
@@ -92,7 +94,16 @@ router.post("/", chatRateLimiter, async (req, res) => {
 
   const lastUserMessage = messages[messages.length - 1].content;
   if (checkCrisis(lastUserMessage)) {
-    return res.json({ reply: CRISIS_REPLY, crisis: true });
+    console.log("[Manam Meme Debug]", {
+      mood: "crisis",
+      topics: ["general"],
+      meme_ok: false,
+      replyCount: messages.filter((m) => m.role === "assistant").length,
+      repliesSinceLastMeme: req.body?.repliesSinceLastMeme ?? null,
+      decision: "blocked: safety",
+      matchCount: 0,
+    });
+    return res.json({ reply: CRISIS_REPLY, crisis: true, meme: null });
   }
 
   try {
@@ -100,7 +111,95 @@ router.post("/", chatRateLimiter, async (req, res) => {
     const firstUserIndex = messages.findIndex((m) => m.role === "user");
     const apiMessages = firstUserIndex >= 0 ? messages.slice(firstUserIndex) : messages;
     const reply = await generateReply(apiMessages);
-    return res.json({ reply, crisis: false });
+
+    const memesEnabled = req.body?.memesEnabled !== false;
+    const userMessageCount = apiMessages.filter((m) => m.role === "user").length;
+    const seenMemeIds = Array.isArray(req.body?.seenMemeIds) ? req.body.seenMemeIds : [];
+    const askedForMeme =
+      req.body?.wantMeme === true || ASKED_FOR_MEME_RE.test(lastUserMessage);
+
+    const rawRepliesSince = req.body?.repliesSinceLastMeme;
+    const repliesSinceLastMeme =
+      typeof rawRepliesSince === "number" && Number.isFinite(rawRepliesSince) && rawRepliesSince >= 0
+        ? Math.floor(rawRepliesSince)
+        : null;
+
+    const lastMemeMood =
+      typeof req.body?.lastMemeMood === "string" ? req.body.lastMemeMood : null;
+    const lastMemeTopics = Array.isArray(req.body?.lastMemeTopics)
+      ? req.body.lastMemeTopics.filter((t) => typeof t === "string")
+      : [];
+
+    let context = { mood: "normal", topics: ["general"], meme_ok: false };
+    let meme = null;
+    let decision = "";
+    let matchCount = 0;
+
+    // Meme step is completely isolated so a meme or MongoDB error NEVER breaks chat replies.
+    try {
+      context = await detectContext(apiMessages);
+
+      if (!memesEnabled) {
+        decision = "blocked: memes off";
+      } else if (!context.meme_ok) {
+        decision = "blocked: safety";
+      } else {
+        const moodChanged = Boolean(lastMemeMood && lastMemeMood !== context.mood);
+        const topicChanged =
+          lastMemeTopics.length > 0 &&
+          context.topics.some((t) => t !== "general" && !lastMemeTopics.includes(t));
+
+        const hasClearTopicOrMood =
+          context.mood !== "normal" || context.topics.some((t) => t !== "general");
+
+        const isTwoInARow =
+          repliesSinceLastMeme !== null && repliesSinceLastMeme < MIN_REPLIES_BETWEEN_MEMES;
+        const blockedByGap = isTwoInARow && !moodChanged && !topicChanged && !askedForMeme;
+
+        const firstReplyFit = userMessageCount === 1 && hasClearTopicOrMood;
+        const positiveMoodHit =
+          context.mood === "happy" &&
+          (repliesSinceLastMeme === null || repliesSinceLastMeme >= 1 || moodChanged);
+        const intervalHit =
+          repliesSinceLastMeme !== null
+            ? repliesSinceLastMeme >= MEME_EVERY_N_REPLIES - 1
+            : userMessageCount % MEME_EVERY_N_REPLIES === 1;
+
+        if (blockedByGap) {
+          decision = "blocked: two in a row";
+        } else if (
+          (ALWAYS_SEND_WHEN_ASKED && askedForMeme) ||
+          moodChanged ||
+          topicChanged ||
+          firstReplyFit ||
+          positiveMoodHit ||
+          intervalHit
+        ) {
+          const result = await pickMemeDetailed(context.topics, context.mood, seenMemeIds);
+          meme = result.meme;
+          matchCount = result.matchCount;
+          decision = result.reason;
+        } else {
+          decision = "blocked: every-N rule";
+        }
+      }
+    } catch (memeErr) {
+      decision = "blocked: meme error";
+      meme = null;
+      console.error("[Manam AI Companion] Meme step error:", memeErr?.message);
+    }
+
+    console.log("[Manam Meme Debug]", {
+      mood: context.mood,
+      topics: context.topics,
+      meme_ok: context.meme_ok,
+      replyCount: userMessageCount,
+      repliesSinceLastMeme,
+      decision,
+      matchCount,
+    });
+
+    return res.json({ reply, crisis: false, meme });
   } catch (err) {
     if (err instanceof MissingApiKeyError) {
       return res.status(500).json({ error: err.message });
@@ -110,6 +209,7 @@ router.post("/", chatRateLimiter, async (req, res) => {
       status: err?.status,
       message: err?.message,
       error: err?.error,
+      stack: err?.stack,
     });
 
     const { httpStatus, userMessage } = classifyAiError(err);
