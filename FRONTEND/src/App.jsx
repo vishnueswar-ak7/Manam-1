@@ -5,6 +5,7 @@ import Streak, { useStreak, nextMilestone, dayKey } from "./Streak";
 import Community from "./Community";
 import StickyNotes, { useNotes } from "./StickyNotes";
 import AICompanion from "./ai-companion/AICompanion";
+import Profile from "./profile/Profile";
 const NAV = [
     { label: "Home", short: "Home", icon: Home },
     { label: "AI Companion", short: "AI", icon: Bot },
@@ -254,8 +255,9 @@ export default function App() {
           {page === "Community" && <Community />}
           {page === "Streak" && <Streak streak={streak}/>}
           {page === "AI Companion" && <AICompanion />}
+          {page === "Profile" && <Profile streak={streak} notes={notes} setNotes={setNotes} />}
 
-          {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && page !== "AI Companion" && (<section className="card mt-16 bg-white/55 text-center">
+          {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && page !== "AI Companion" && page !== "Profile" && (<section className="card mt-16 bg-white/55 text-center">
               <h1 className="text-2xl font-bold">{page}</h1>
               <p className="mb-5 mt-2 text-ink/75">This section is coming soon.</p>
               <button type="button" className="btn-primary" onClick={() => go("Home")}>Back to Home</button>

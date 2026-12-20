@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { chatRateLimiter } from "../middleware/rateLimit.js";
 import { checkCrisis, CRISIS_REPLY } from "../services/safety.js";
-import { generateReply, MissingApiKeyError } from "../services/claude.js";
+import { generateReply, MissingApiKeyError } from "../services/gemini.js";
 
 const router = Router();
 const VALID_ROLES = new Set(["user", "assistant"]);
@@ -39,6 +39,51 @@ function validateAndSanitizeMessages(raw) {
   return { messages: trimmed };
 }
 
+function classifyAiError(err) {
+  const status = err?.status;
+  const msg = (err?.message || "").toLowerCase();
+  const detailStatus = (err?.error?.status || "").toLowerCase();
+
+  if (status === 429 || detailStatus === "resource_exhausted" && msg.includes("rate")) {
+    return {
+      httpStatus: 429,
+      userMessage: "Manam is getting a lot of requests right now. Please try again in a moment.",
+    };
+  }
+
+  if (
+    msg.includes("quota") ||
+    msg.includes("billing") ||
+    detailStatus === "resource_exhausted"
+  ) {
+    return {
+      httpStatus: 502,
+      userMessage:
+        "The AI service quota or billing limit was reached. Please check your Gemini API quota or billing.",
+    };
+  }
+
+  if (
+    status === 400 && msg.includes("api key") ||
+    status === 401 ||
+    status === 403 ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key not valid") ||
+    msg.includes("suspended")
+  ) {
+    return {
+      httpStatus: 502,
+      userMessage:
+        "The AI API key is invalid or inactive. Please update GEMINI_API_KEY in .env.",
+    };
+  }
+
+  return {
+    httpStatus: 502,
+    userMessage: "I'm having a tiny hiccup right now. Please try again in a moment.",
+  };
+}
+
 router.post("/", chatRateLimiter, async (req, res) => {
   const { messages, error } = validateAndSanitizeMessages(req.body?.messages);
   if (error) {
@@ -51,7 +96,7 @@ router.post("/", chatRateLimiter, async (req, res) => {
   }
 
   try {
-    // Anthropic's API requires the conversation to start with a "user" message.
+    // Ensure the conversation sent to the model starts with a user message.
     const firstUserIndex = messages.findIndex((m) => m.role === "user");
     const apiMessages = firstUserIndex >= 0 ? messages.slice(firstUserIndex) : messages;
     const reply = await generateReply(apiMessages);
@@ -60,10 +105,15 @@ router.post("/", chatRateLimiter, async (req, res) => {
     if (err instanceof MissingApiKeyError) {
       return res.status(500).json({ error: err.message });
     }
-    console.error("[Manam AI Companion] AI service error:", err);
-    return res.status(502).json({
-      error: "I'm having a tiny hiccup right now. Please try again in a moment.",
+
+    console.error("[Manam AI Companion] AI service error:", {
+      status: err?.status,
+      message: err?.message,
+      error: err?.error,
     });
+
+    const { httpStatus, userMessage } = classifyAiError(err);
+    return res.status(httpStatus).json({ error: userMessage });
   }
 });
 
