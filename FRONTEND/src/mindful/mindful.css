@@ -1,0 +1,15 @@
+/* Subtle breathing glow for active meditation timer ring */
+@keyframes mindful-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+.mindful-breathe-glow {
+  animation: mindful-breathe 6s ease-in-out infinite;
+}
