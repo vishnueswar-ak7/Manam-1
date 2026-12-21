@@ -29,7 +29,7 @@ const POSTS = [
     { id: 2, alias: "Paper Kite", time: "1h ago", topic: "Hostel life", text: "First semester away from home. Weekends feel the longest.", hearts: 41, replies: 17 },
     { id: 3, alias: "Blue Sparrow", time: "3h ago", topic: "Wins", text: "Finally finished the lab record I kept avoiding.", hearts: 56, replies: 6 },
 ];
-/* ---------- Reusable components ---------- */
+
 function CardHeader({ title, subtitle, action }) {
     return (<div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -257,7 +257,7 @@ export default function App() {
           {page === "Community" && <Community />}
           {page === "Streak" && <Streak streak={streak}/>}
           {page === "AI Companion" && <AICompanion />}
-          {page === "Videos" && <Videos />}
+          {page === "Videos" && <Videos onGo={go} />}
           {page === "Profile" && <Profile streak={streak} notes={notes} setNotes={setNotes} />}
 
           {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && page !== "AI Companion" && page !== "Videos" && page !== "Profile" && (<section className="card mt-16 bg-white/55 text-center">
