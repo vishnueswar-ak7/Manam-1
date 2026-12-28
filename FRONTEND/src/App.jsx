@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Angry, Annoyed, ArrowRight, Bell, Bot, Check, Flame, Flower2, Frown, Heart, Home, MessageCircle, Meh, Moon, PlayCircle, Plus, Smile, StickyNote, User, Users, X, } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Angry, Annoyed, ArrowRight, Bell, Bot, Check, FileText, Flame, Flower2, Frown, Heart, Home, MessageCircle, Meh, Moon, PlayCircle, Plus, Smile, StickyNote, User, Users, X, } from "lucide-react";
 import "./App.css";
 import Streak, { useStreak, nextMilestone, dayKey } from "./Streak";
 import Community from "./Community";
@@ -8,6 +8,7 @@ import AICompanion from "./ai-companion/AICompanion";
 import Profile from "./profile/Profile";
 import Videos from "./videos/Videos";
 import MindfulSpace from "./mindful/MindfulSpace";
+import ResumeBuilder from "./resume/ResumeBuilder";
 import BackgroundMusic from "./Music/BackgroundMusic";
 const NAV = [
     { label: "Home", short: "Home", icon: Home },
@@ -17,6 +18,7 @@ const NAV = [
     { label: "Streak", short: "Streak", icon: Flame },
     { label: "Mindful Space", short: "Mindful", icon: Flower2 },
     { label: "Videos", short: "Videos", icon: PlayCircle },
+    { label: "Resume Builder", short: "Resume", icon: FileText },
     { label: "Profile", short: "Profile", icon: User },
 ];
 const MOODS = [
@@ -215,13 +217,41 @@ function CommunityPreview({ onView }) {
     </section>);
 }
 /* ---------- App ---------- */
+const PAGE_PATHS = {
+    "Home": "/",
+    "AI Companion": "/ai-companion",
+    "Community": "/community",
+    "Sticky Notes": "/sticky-notes",
+    "Streak": "/streak",
+    "Mindful Space": "/mindful-space",
+    "Videos": "/videos",
+    "Resume Builder": "/resume-builder",
+    "Profile": "/profile",
+};
+const pageFromPath = (path) => {
+    const clean = (path || "/").replace(/\/+$/, "") || "/";
+    const match = Object.entries(PAGE_PATHS).find(([, p]) => p === clean);
+    return match ? match[0] : "Home";
+};
 export default function App() {
-    const [page, setPage] = useState("Home");
+    const [page, setPage] = useState(() => pageFromPath(window.location.pathname));
     const [mood, setMood] = useState(null);
     const [notes, setNotes] = useNotes();
     const streak = useStreak();
+    useEffect(() => {
+        const onPopState = () => {
+            setPage(pageFromPath(window.location.pathname));
+            window.scrollTo({ top: 0 });
+        };
+        window.addEventListener("popstate", onPopState);
+        return () => window.removeEventListener("popstate", onPopState);
+    }, []);
     const go = (next) => {
         setPage(next);
+        const targetPath = PAGE_PATHS[next] ?? "/";
+        if (window.location.pathname !== targetPath) {
+            window.history.pushState({ page: next }, "", targetPath);
+        }
         window.scrollTo({ top: 0 });
     };
     return (<div className="min-h-screen lg:flex">
@@ -265,9 +295,10 @@ export default function App() {
           </div>
           {page === "AI Companion" && <AICompanion />}
           {page === "Videos" && <Videos onGo={go} />}
+          {page === "Resume Builder" && <ResumeBuilder />}
           {page === "Profile" && <Profile streak={streak} notes={notes} setNotes={setNotes} />}
 
-          {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && page !== "Mindful Space" && page !== "AI Companion" && page !== "Videos" && page !== "Profile" && (<section className="card mt-16 bg-white/55 text-center">
+          {page !== "Home" && page !== "Sticky Notes" && page !== "Community" && page !== "Streak" && page !== "Mindful Space" && page !== "AI Companion" && page !== "Videos" && page !== "Resume Builder" && page !== "Profile" && (<section className="card mt-16 bg-white/55 text-center">
               <h1 className="text-2xl font-bold">{page}</h1>
               <p className="mb-5 mt-2 text-ink/75">This section is coming soon.</p>
               <button type="button" className="btn-primary" onClick={() => go("Home")}>Back to Home</button>
